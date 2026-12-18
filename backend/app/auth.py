@@ -1,5 +1,6 @@
 """Authentication routes + FastAPI dependencies (current user / workspace / owned repository)."""
 import re
+import secrets
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -14,6 +15,7 @@ from .models import AuthSession, Repository, User, Workspace, utcnow
 from .security import DUMMY_HASH, hash_password, login_limiter, new_token, rate_limiter, token_hash, verify_password
 
 COOKIE = "gc_session"
+GUEST_PASSWORD_HASH = "!guest"  # not a valid scrypt string: verify_password() always fails, so guests can never be logged into
 router = APIRouter(prefix="/auth", tags=["auth"])
 _EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$")
 
@@ -35,13 +37,14 @@ def _norm(email: str) -> str:
     return e
 
 
-def _login_response(session: Session, user: User, response: Response, status: int = 200) -> dict:
+def _login_response(session: Session, user: User, response: Response, status: int | None = 200) -> dict:
     s = get_settings()
     token = new_token()
     session.add(AuthSession(user_id=user.id, token_hash=token_hash(token),
                             expires_at=utcnow() + timedelta(days=s.session_days)))
     session.commit()
-    response.status_code = status
+    if status is not None:  # guest provisioning must not override the endpoint's own status code (e.g. 202)
+        response.status_code = status
     response.set_cookie(COOKIE, token, max_age=s.session_days * 86400, httponly=True, samesite="lax",
                         secure=s.cookie_secure, path="/")
     return user_dict(session, user)
@@ -98,18 +101,34 @@ def logout(request: Request, response: Response, session: Session = Depends(get_
     return response
 
 
-def current_user(request: Request, session: Session = Depends(get_session)) -> User:
+def _start_guest(request: Request, response: Response, session: Session) -> User:
+    """Provision a private, anonymous guest workspace for a visitor with no (or an unusable) session.
+
+    No credentials are ever requested. The guest is bound to this browser by the same random, HttpOnly session
+    cookie as before, so visitors still cannot see or touch each other's repositories. Creation is rate-limited per IP.
+    """
+    wait = rate_limiter.hit(f"guest:{request.client.host if request.client else '?'}", get_settings().rate_signup_per_hour, 3600)
+    if wait:
+        raise too_many(wait)
+    user = User(email=f"guest-{secrets.token_hex(8)}@guest.gitcontext.local", password_hash=GUEST_PASSWORD_HASH)
+    session.add(user)
+    session.flush()
+    session.add(Workspace(owner_id=user.id, name="Guest workspace"))
+    session.commit()
+    _login_response(session, user, response, None)
+    return user
+
+
+def current_user(request: Request, response: Response, session: Session = Depends(get_session)) -> User:
+    """The visitor's user. No sign-in is required: a missing, unknown or expired session becomes a fresh guest."""
     token = request.cookies.get(COOKIE)
-    if not token:
-        raise IngestError("not_authenticated", "Please log in to continue.", 401)
-    row = session.scalar(select(AuthSession).where(AuthSession.token_hash == token_hash(token)))
-    if row is None:
-        raise IngestError("not_authenticated", "Please log in to continue.", 401)
-    if row.expires_at.replace(tzinfo=row.expires_at.tzinfo or utcnow().tzinfo) < utcnow():
+    row = session.scalar(select(AuthSession).where(AuthSession.token_hash == token_hash(token))) if token else None
+    if row is not None and row.expires_at.replace(tzinfo=row.expires_at.tzinfo or utcnow().tzinfo) < utcnow():
         session.delete(row)
         session.commit()
-        raise IngestError("session_expired", "Your session has expired. Please log in again.", 401)
-    return session.get(User, row.user_id)
+        row = None
+    user = session.get(User, row.user_id) if row is not None else None
+    return user or _start_guest(request, response, session)
 
 
 @router.get("/me")

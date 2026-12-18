@@ -7,7 +7,7 @@ import { ErrorBanner, Shell, StatusBadge, useUser } from "@/components/ui";
 const ACTIVE = (r: Repo) => r.status === "pending" || r.status === "indexing";
 
 export default function Dashboard() {
-  const user = useUser();
+  const { user, error: startErr } = useUser();
   const [repos, setRepos] = useState<Repo[] | null>(null);
   const [usage, setUsage] = useState<Usage | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
@@ -20,7 +20,6 @@ export default function Dashboard() {
       const [r, u] = await Promise.all([api<Repo[]>("/repositories"), api<Usage>("/usage")]);
       setRepos(r); setUsage(u); setLoadErr(null);
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401) { window.location.href = "/login"; return; }
       setLoadErr(e instanceof ApiError ? e.message : "Could not load repositories.");
     }
   }, []);
@@ -45,7 +44,7 @@ export default function Dashboard() {
   }
 
   return (
-    <Shell user={user}>
+    <Shell>
       <div className="flex flex-wrap items-end justify-between gap-1">
         <h1 className="text-2xl font-bold tracking-tight">Repositories</h1>
         {usage && <p className="text-xs text-slate-500">{usage.repositories.used}/{usage.repositories.limit} repositories · {usage.plan} plan · {usage.chunks_indexed.toLocaleString()} chunks indexed</p>}
@@ -58,7 +57,8 @@ export default function Dashboard() {
       {formErr && <div className="mt-3"><ErrorBanner>{formErr}</ErrorBanner></div>}
       {loadErr && <div className="mt-3"><ErrorBanner>{loadErr} <button className="underline" onClick={refresh}>Retry</button></ErrorBanner></div>}
 
-      {repos === null && !loadErr && <p className="mt-8 text-sm text-slate-500">Loading repositories…</p>}
+      {startErr && <div className="mt-3"><ErrorBanner>{startErr} <button className="underline" onClick={() => window.location.reload()}>Retry</button></ErrorBanner></div>}
+      {repos === null && !loadErr && !startErr && <p className="mt-8 text-sm text-slate-500">Loading repositories…</p>}
       {repos?.length === 0 && (
         <div className="mt-8 rounded-lg border border-dashed border-slate-700 p-10 text-center">
           <p className="font-medium">No repositories yet</p>

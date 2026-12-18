@@ -36,12 +36,12 @@ def test_production_refuses_to_start_when_insecure():
 def test_production_hides_docs_and_sets_security_headers():
     c = TestClient(create_app(prod()), base_url="http://app.example.com")   # no lifespan: no DB needed
     assert c.get("/docs").status_code == 404 and c.get("/openapi.json").status_code == 404
-    r = c.get("/auth/me")
-    assert r.status_code == 401
+    r = c.get("/docs")
+    assert r.status_code == 404
     assert r.headers["x-content-type-options"] == "nosniff" and r.headers["x-frame-options"] == "DENY"
     assert r.headers["referrer-policy"] == "no-referrer" and r.headers["cache-control"] == "no-store"
     assert "max-age" in r.headers["strict-transport-security"] and r.headers["x-request-id"]
-    assert "access-control-allow-origin" not in c.get("/auth/me", headers={"Origin": "https://evil.example"}).headers
+    assert "access-control-allow-origin" not in c.get("/docs", headers={"Origin": "https://evil.example"}).headers
 
 
 def test_development_keeps_docs_and_has_no_hsts():

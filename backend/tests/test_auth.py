@@ -36,7 +36,7 @@ def test_password_and_token_never_stored_in_plaintext(new_client):
 def test_login_logout_cycle(new_client):
     c = new_client(email="x@y.co")
     assert c.post("/auth/logout").status_code == 204
-    assert c.get("/auth/me").status_code == 401
+    assert c.get("/auth/me").json()["email"].endswith("@guest.gitcontext.local")  # logged out -> a fresh guest, never 401
     other = new_client(signup=False)
     r = other.post("/auth/login", json={"email": "X@Y.co", "password": PW})
     assert r.status_code == 200 and other.get("/auth/me").json()["email"] == "x@y.co"
@@ -48,7 +48,7 @@ def test_logged_out_token_is_dead_server_side(new_client):
     c.post("/auth/logout")
     thief = new_client(signup=False)
     thief.cookies.set("gc_session", stolen)
-    assert thief.get("/auth/me").status_code == 401
+    assert thief.get("/auth/me").json()["email"] != "x@y.co"  # the dead token does not resurrect the account
 
 
 def test_bad_credentials_are_generic(new_client):
@@ -68,12 +68,31 @@ def test_login_rate_limit(new_client):
     assert r.status_code == 429 and r.json()["error"]["code"] == "too_many_attempts"
 
 
-def test_expired_session(new_client):
+def test_expired_session_becomes_a_fresh_guest(new_client):
     c = new_client(email="x@y.co")
     with SessionLocal() as db:
         s = db.query(AuthSession).one()
         s.expires_at = utcnow() - timedelta(minutes=1)
         db.commit()
     r = c.get("/auth/me")
-    assert r.status_code == 401 and r.json()["error"]["code"] == "session_expired"
-    assert c.get("/auth/me").json()["error"]["code"] == "not_authenticated"  # row was purged
+    assert r.status_code == 200 and r.json()["email"].endswith("@guest.gitcontext.local")
+    assert c.get("/auth/me").json()["email"] == r.json()["email"]  # the new guest session sticks
+
+
+def test_guest_is_created_without_credentials_and_keeps_status_codes(new_client):
+    c = new_client(signup=False)
+    r = c.post("/repositories", json={"url": "https://github.com/octocat/Hello-World"})
+    assert r.status_code in (202, 400, 422)  # guest provisioning must not override the endpoint's own status
+    assert r.status_code != 401
+    with SessionLocal() as db:
+        u = db.query(User).one()
+        assert u.password_hash == "!guest"
+    other = new_client(signup=False)
+    assert other.post("/auth/login", json={"email": u.email, "password": "!guest"}).status_code == 401  # guests cannot be logged into
+
+
+def test_guest_creation_is_rate_limited_per_ip(new_client, monkeypatch):
+    from app.config import get_settings
+    monkeypatch.setattr(get_settings(), "rate_signup_per_hour", 2)
+    codes = [new_client(signup=False).get("/auth/me").status_code for _ in range(3)]
+    assert codes == [200, 200, 429]

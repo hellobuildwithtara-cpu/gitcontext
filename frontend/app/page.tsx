@@ -1,31 +1,44 @@
 import Link from "next/link";
 
-const STEPS = [
-  ["Connect", "Paste a public GitHub URL. GitContext clones and scans it."],
-  ["Understand", "Code is split at real function, class and method boundaries, with exact line ranges."],
-  ["Search", "Every chunk is embedded and stored so the right code can be found."],
-  ["Ask (coming)", "Answers cite file and line evidence, and say so when evidence is missing."],
+const FEATURES = [
+  { title: "Repository exploration", body: "Connect a public GitHub repository and browse how it is structured, split at real function, class and method boundaries." },
+  { title: "Code search", body: "Every chunk is embedded and indexed, so the code that matters is found by meaning, not just by keyword." },
+  { title: "Evidence-backed answers", body: "Answers cite exact files and line ranges, and say so plainly when the evidence is not there." },
 ];
 
-export default function Landing() {
+export default function Welcome() {
   return (
-    <main className="mx-auto max-w-3xl px-6 py-20">
-      <p className="text-sm font-medium text-emerald-400">Codebase intelligence for developers</p>
-      <h1 className="mt-3 text-5xl font-bold tracking-tight">Understand any GitHub repo, with evidence.</h1>
-      <p className="mt-5 text-lg text-slate-400">Connect a repository, explore how it is structured, and retrieve the code that matters. Built so every answer points to real files and lines.</p>
-      <div className="mt-8 flex gap-3">
-        <Link href="/signup" className="rounded-md bg-emerald-600 px-5 py-2.5 text-sm font-medium">Get started</Link>
-        <Link href="/login" className="rounded-md border border-slate-700 px-5 py-2.5 text-sm">Log in</Link>
-      </div>
-      <ol className="mt-16 grid gap-4 sm:grid-cols-2">
-        {STEPS.map(([t, d], i) => (
-          <li key={t} className="rounded-lg border border-slate-800 bg-slate-900 p-4">
-            <span className="text-xs text-slate-500">0{i + 1}</span>
-            <h2 className="font-semibold">{t}</h2><p className="mt-1 text-sm text-slate-400">{d}</p>
-          </li>
-        ))}
-      </ol>
-      <p className="mt-10 text-xs text-slate-500">Status: repository indexing is live. Question answering is under construction.</p>
-    </main>
+    <div className="relative min-h-screen overflow-hidden">
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[28rem] bg-[radial-gradient(60%_100%_at_50%_0%,rgba(16,185,129,0.18),transparent)]" />
+      <main className="relative mx-auto flex min-h-screen max-w-4xl flex-col px-6 py-8 sm:py-12">
+        <header className="flex items-center gap-2 font-semibold tracking-tight">
+          <span aria-hidden className="grid h-7 w-7 place-items-center rounded-md bg-emerald-600 font-mono text-sm text-white">{"{ }"}</span>
+          GitContext
+        </header>
+
+        <section className="flex flex-1 flex-col justify-center py-14 text-center sm:py-20">
+          <h1 className="text-4xl font-bold tracking-tight sm:text-6xl">Welcome to <span className="text-emerald-400">GitContext</span></h1>
+          <p className="mt-4 text-lg font-medium text-slate-200 sm:text-xl">Your Developer Tool for Understanding Codebases.</p>
+          <p className="mx-auto mt-5 max-w-xl text-base leading-relaxed text-slate-400">
+            Explore any repository, search its code by meaning, and get answers backed by evidence: every answer points to the real files and lines it came from.
+          </p>
+          <div className="mt-9">
+            <Link href="/dashboard"
+              className="inline-flex w-full items-center justify-center rounded-lg bg-emerald-600 px-8 py-3.5 text-base font-semibold text-white shadow-lg shadow-emerald-900/40 transition hover:bg-emerald-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 sm:w-auto">
+              Get Started →
+            </Link>
+          </div>
+        </section>
+
+        <ul className="grid gap-4 sm:grid-cols-3">
+          {FEATURES.map((f) => (
+            <li key={f.title} className="rounded-lg border border-slate-800 bg-slate-900/70 p-4 text-left">
+              <h2 className="font-semibold">{f.title}</h2>
+              <p className="mt-1.5 text-sm leading-relaxed text-slate-400">{f.body}</p>
+            </li>
+          ))}
+        </ul>
+      </main>
+    </div>
   );
 }

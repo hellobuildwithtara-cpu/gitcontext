@@ -76,14 +76,14 @@ Optional Postgres + pgvector (needed from Day 3): `docker compose up -d`, then s
 ## Tests
 **Record a real-time video of the app** (captioned, real HTTPS/Postgres run): `IGNORE_TLS=1 node e2e/record_demo.mjs https://localhost:8443 ./rec && python e2e/build_video.py ./rec demo.mp4` (needs `playwright-core`, `@sparticuz/chromium`, `imageio-ffmpeg`).
 
-**Real-browser flow:** with backend and `next start` running, `cd e2e && npm i playwright-core @sparticuz/chromium && node browser_flow.mjs http://localhost:3000 ./shots` drives signup, indexing, workspace, logout/login, re-index, error states and a mobile viewport in real Chromium.
+**Real-browser flow:** with backend and `next start` running, `cd e2e && npm i playwright-core @sparticuz/chromium && node browser_flow.mjs http://localhost:3000 ./shots` drives welcome page, indexing, workspace, re-index, error states and a mobile viewport in real Chromium.
 
 ```bash
 cd backend && source .venv/bin/activate && python -m pytest -q
 ```
 
 ## API
-All routes except `/health`, `/auth/signup` and `/auth/login` require a session cookie. Errors share one shape: `{"error": {"code", "message", "request_id", "details?"}}`; internals are never leaked.
+No sign-in is required: a visitor without a session cookie automatically gets a private guest workspace (HttpOnly cookie, rate-limited per IP), so visitors cannot see each other's repositories. Errors share one shape: `{"error": {"code", "message", "request_id", "details?"}}`; internals are never leaked.
 
 | Method | Path | Description |
 |---|---|---|
@@ -119,7 +119,7 @@ Set `LLM_PROVIDER=anthropic` and `LLM_API_KEY` to enable LLM answers (the key st
 - Sessions: random 256-bit token in an `HttpOnly`, `SameSite=Lax` cookie (`Secure` when `COOKIE_SECURE=true`); only its SHA-256 is stored server-side, so logout truly invalidates it. 7-day expiry (`SESSION_DAYS`).
 - The browser only talks to `/api/*` on the Next.js origin, which proxies to the backend (`BACKEND_URL`, server-side only). The cookie is first-party and no secret reaches the browser bundle.
 - Ownership: User -> Workspace -> Repository. Every repository route resolves the repo *within the caller's workspace*; other users' IDs return 404 (no ID enumeration). Covered by tests on every route.
-- Next.js middleware redirects cookie-less visitors from `/dashboard` and `/repositories/*` to `/login`; the API remains the real authority (401 -> login).
+- The welcome page (`/`) is the first page; **Get Started →** opens `/dashboard` directly. There is no login or signup UI and no route gate; the API provisions an isolated guest workspace on first use.
 
 ## Data model
 `repositories → files → chunks`. Every chunk stores `file_path`, `symbol`, `language`, `start_line`, `end_line`, `content`, so any retrieved chunk is traceable to exact source lines (enforced by a DB check constraint). Each chunk has one row in `chunk_embeddings` (model name, dim, float32 vector).

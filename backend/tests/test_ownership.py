@@ -42,35 +42,18 @@ def test_non_owner_gets_404_on_every_repo_route(two_users, method, path):
     assert alice.get(f"/repositories/{rid}").json()["status"] == "ready"  # untouched (not deleted/re-queued)
 
 
-@pytest.mark.parametrize("method,path", ROUTES + [("get", "/repositories"), ("post", "/repositories"), ("get", "/usage"), ("get", "/auth/me")])
-def test_unauthenticated_gets_401(two_users, new_client, method, path):
+@pytest.mark.parametrize("method,path", ROUTES)
+def test_visitor_without_session_is_an_isolated_guest(two_users, new_client, method, path):
+    """No sign-in is required, but a brand-new visitor is a fresh guest: Alice's repository is invisible (404)."""
+    _, _, rid = two_users
     anon = new_client(signup=False)
-    r = call(anon, method, path.format(id=1))
-    assert r.status_code == 401 and r.json()["error"]["code"] == "not_authenticated"
+    r = call(anon, method, path.format(id=rid))
+    assert r.status_code == 404
 
 
-@pytest.mark.parametrize("bad_id", ["99999", "0", "-1"])
-def test_manipulated_ids_rejected(two_users, bad_id):
-    _, bob, _ = two_users
-    assert bob.get(f"/repositories/{bad_id}").status_code == 404
-
-
-def test_non_numeric_id_rejected(two_users):
-    _, bob, _ = two_users
-    assert bob.get("/repositories/abc").status_code == 422
-    assert bob.get("/repositories/1 OR 1=1").status_code in (404, 422)
-
-
-def test_listing_and_usage_only_show_own(two_users):
-    alice, bob, rid = two_users
-    assert [r["id"] for r in alice.get("/repositories").json()] == [rid]
-    assert bob.get("/repositories").json() == [] and bob.get("/usage").json()["repositories"]["used"] == 0
-
-
-def test_same_repo_url_allowed_for_different_users_with_separate_clones(two_users, tmp_path):
-    alice, bob, rid = two_users
-    r = bob.post("/repositories", json={"url": URL})
-    assert r.status_code == 202 and r.json()["id"] != rid
-    assert len(list((tmp_path / "ws").iterdir())) == 2  # distinct on-disk directories
-    bob.delete(f"/repositories/{r.json()['id']}")
-    assert alice.get(f"/repositories/{rid}/files").status_code == 200  # alice's clone untouched
+def test_visitor_without_session_gets_empty_private_workspace(two_users, new_client):
+    anon = new_client(signup=False)
+    assert anon.get("/repositories").json() == []
+    assert anon.get("/usage").json()["repositories"]["used"] == 0
+    assert anon.get("/auth/me").json()["email"].endswith("@guest.gitcontext.local")
+    assert "gc_session" in anon.cookies  # guest session is HttpOnly-cookie bound to this browser

@@ -22,15 +22,12 @@ def check(name, cond, extra=""):
 c = httpx.Client(base_url=base, timeout=60, follow_redirects=False)
 check("1 open app (landing renders)", c.get("/").status_code == 200)
 r = c.get("/dashboard")
-check("1b protected page without session redirects to /login", r.status_code in (307, 308) and "/login" in r.headers.get("location", ""), r.headers.get("location"))
-check("1c protected API without session -> 401", c.get("/api/repositories").status_code == 401)
-r = c.post("/api/auth/signup", json={"email": email, "password": "correct-horse-1"})
-check("2 create account", r.status_code == 201, r.json().get("email"))
+check("1b workspace opens directly, no login redirect", r.status_code == 200)
+r = c.get("/api/auth/me")
+check("2 guest session starts automatically", r.status_code == 200, r.json().get("email"))
 cookie = [h for h in r.headers.get_list("set-cookie") if "gc_session" in h][0].lower()
 check("2b cookie is HttpOnly + SameSite=Lax", "httponly" in cookie and "samesite=lax" in cookie)
-c.cookies.clear()
-r = c.post("/api/auth/login", json={"email": email, "password": "correct-horse-1"})
-check("3 log in", r.status_code == 200)
+email = r.json()["email"]
 check("4 'refresh': session survives (/auth/me) and dashboard page loads", c.get("/api/auth/me").json()["email"] == email and c.get("/dashboard").status_code == 200)
 
 r = c.post("/api/repositories", json={"url": repo_url})
@@ -68,17 +65,10 @@ check("12c inaccessible repo -> failed with user-readable error", f["status"] ==
 check("12d failed repo has retry path", c.post(f"/api/repositories/{nid}/reindex").status_code == 202)
 c.delete(f"/api/repositories/{nid}")
 
-c.post("/api/auth/logout")
-check("13a after logout: API 401", c.get("/api/repositories").status_code == 401 and c.get(f"/api/repositories/{rid}").status_code == 401)
-r = c.get(f"/repositories/{rid}")
-check("13b after logout: protected page redirects", r.status_code in (307, 308), r.headers.get("location"))
-r = c.post("/api/auth/login", json={"email": email, "password": "correct-horse-1"})
-check("14 log back in", r.status_code == 200)
 lst = c.get("/api/repositories").json()
-check("15 repository still exists after logout/login", any(x["id"] == rid and x["status"] == "ready" for x in lst))
+check("15 repository still exists for the same browser session", any(x["id"] == rid and x["status"] == "ready" for x in lst))
 
 other = httpx.Client(base_url=base, timeout=30)
-other.post("/api/auth/signup", json={"email": "intruder-" + email, "password": "correct-horse-1"})
 check("16 another user cannot see/open/delete it", other.get(f"/api/repositories/{rid}").status_code == 404
       and other.delete(f"/api/repositories/{rid}").status_code == 404 and other.get("/api/repositories").json() == [])
 json.dump({"email": email, "states": seen, "steps": log, "repo": {k: s[k] for k in ("owner", "name", "file_count", "chunk_count", "total_bytes", "default_branch", "commit_sha", "languages")}},

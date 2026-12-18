@@ -10,7 +10,7 @@ import { ErrorBanner, Shell, StatusBadge, useUser } from "@/components/ui";
 export default function Workspace() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const user = useUser();
+  const { user, error: startErr } = useUser();
   const [repo, setRepo] = useState<Repo | null>(null);
   const [files, setFiles] = useState<FileRow[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -23,7 +23,6 @@ export default function Workspace() {
       if (r.status === "ready") setFiles(await api<FileRow[]>(`/repositories/${id}/files?limit=100`));
     } catch (e) {
       if (e instanceof ApiError && e.status === 404) setNotFound(true);
-      else if (e instanceof ApiError && e.status === 401) router.replace("/login");
       else setError(e instanceof ApiError ? e.message : "Could not load this repository.");
     }
   }, [id, router]);
@@ -45,8 +44,9 @@ export default function Workspace() {
   }
 
   return (
-    <Shell user={user}>
+    <Shell>
       <Link href="/dashboard" className="text-sm text-slate-400 hover:text-slate-200">← All repositories</Link>
+      {startErr && <div className="mt-6"><ErrorBanner>{startErr} <button className="underline" onClick={() => window.location.reload()}>Retry</button></ErrorBanner></div>}
       {notFound && <div className="mt-6"><ErrorBanner>Repository not found. It may have been removed.</ErrorBanner></div>}
       {error && <div className="mt-6"><ErrorBanner>{error} <button className="underline" onClick={load}>Retry</button></ErrorBanner></div>}
       {!repo && !notFound && !error && <p className="mt-6 text-sm text-slate-500">Loading workspace…</p>}

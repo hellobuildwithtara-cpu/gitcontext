@@ -1,6 +1,5 @@
 "use client";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { ApiError, api, type Repo, type User } from "@/lib/api";
 
@@ -23,33 +22,26 @@ export const ErrorBanner = ({ children }: { children: ReactNode }) => (
   <p role="alert" className="rounded-md border border-red-900 bg-red-950 p-3 text-sm text-red-300">{children}</p>
 );
 
-/** Loads the current user; redirects to /login on 401 (never logged in, or session expired). */
+/**
+ * Loads the visitor's private guest workspace (no sign-in). The first /auth/me call provisions the guest session cookie,
+ * so pages must wait for it before firing other API calls (otherwise parallel requests would each create a guest).
+ */
 export function useUser() {
-  const router = useRouter();
-  const [user, setUser] = useState<User | null>(null);
+  const [state, setState] = useState<{ user: User | null; error: string | null }>({ user: null, error: null });
   useEffect(() => {
-    api<User>("/auth/me").then(setUser).catch((e: ApiError) => {
-      if (e.status === 401) router.replace(`/login${e.code === "session_expired" ? "?expired=1" : ""}`);
-    });
-  }, [router]);
-  return user;
+    api<User>("/auth/me").then((user) => setState({ user, error: null }))
+      .catch((e) => setState({ user: null, error: e instanceof ApiError ? e.message : "Could not start your workspace." }));
+  }, []);
+  return state;
 }
 
-export function Shell({ user, children }: { user: User | null; children: ReactNode }) {
-  const router = useRouter();
-  async function logout() {
-    await api("/auth/logout", { method: "POST" }).catch(() => null);
-    router.replace("/login");
-  }
+export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen">
       <header className="border-b border-slate-800">
         <nav className="mx-auto flex max-w-5xl items-center justify-between px-6 py-3">
           <Link href="/dashboard" className="font-semibold tracking-tight">GitContext</Link>
-          <div className="flex items-center gap-4 text-sm text-slate-400">
-            <span className="hidden sm:inline">{user?.email}</span>
-            <button onClick={logout} className="rounded border border-slate-700 px-3 py-1 hover:bg-slate-800">Log out</button>
-          </div>
+          <Link href="/" className="rounded border border-slate-700 px-3 py-1 text-sm text-slate-400 hover:bg-slate-800">Home</Link>
         </nav>
       </header>
       <main className="mx-auto max-w-5xl px-6 py-8">{children}</main>

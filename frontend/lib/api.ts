@@ -38,7 +38,9 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 export const ago = (iso: string | null) => {
   if (!iso) return "never";
-  const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+  // Server times are UTC; treat a timestamp with no zone as UTC so it is never read as the viewer's local time.
+  const t = new Date(/(Z|[+-]\d\d:?\d\d)$/i.test(iso) ? iso : iso + "Z").getTime();
+  const s = Math.max(0, (Date.now() - t) / 1000);
   if (s < 60) return "just now";
   if (s < 3600) return `${Math.floor(s / 60)} min ago`;
   if (s < 86400) return `${Math.floor(s / 3600)} h ago`;

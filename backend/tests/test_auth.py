@@ -96,3 +96,15 @@ def test_guest_creation_is_rate_limited_per_ip(new_client, monkeypatch):
     monkeypatch.setattr(get_settings(), "rate_signup_per_hour", 2)
     codes = [new_client(signup=False).get("/auth/me").status_code for _ in range(3)]
     assert codes == [200, 200, 429]
+
+
+def test_timestamps_are_utc_with_explicit_offset(tmp_path, monkeypatch, new_client):
+    """Regression: naive timestamps made browsers in UTC+5:30 show a fresh index as '5 h ago'."""
+    from datetime import datetime, timedelta, timezone
+    from tests.test_security import make_repo
+    c, rid, _ = make_repo(tmp_path, monkeypatch, new_client, {"a.py": "def f():\n    return 1\n"})
+    r = c.get(f"/repositories/{rid}").json()
+    for k in ("created_at", "updated_at", "indexed_at"):
+        t = datetime.fromisoformat(r[k])
+        assert t.tzinfo is not None and t.utcoffset() == timedelta(0), (k, r[k])
+        assert abs((datetime.now(timezone.utc) - t).total_seconds()) < 120, (k, r[k])

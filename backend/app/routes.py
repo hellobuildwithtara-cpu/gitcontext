@@ -1,7 +1,7 @@
 """Repository + usage API. Every route is scoped to the caller's workspace."""
 import json
 import shutil
-from datetime import timedelta
+from datetime import timedelta, timezone
 from collections import Counter
 from typing import Literal
 
@@ -33,7 +33,11 @@ def get_cloner():
 
 
 def iso(d):
-    return d.isoformat() if d else None
+    """UTC ISO-8601 with an explicit offset. SQLite returns naive datetimes (stored as UTC); without an offset,
+    browsers read them as local time and every timestamp is off by the viewer's UTC offset."""
+    if not d:
+        return None
+    return (d.replace(tzinfo=timezone.utc) if d.tzinfo is None else d.astimezone(timezone.utc)).isoformat()
 
 
 def summary(repo: Repository) -> dict:

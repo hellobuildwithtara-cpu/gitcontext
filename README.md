@@ -112,7 +112,8 @@ No sign-in is required: a visitor without a session cookie automatically gets a 
 3. The generator sees only numbered, line-numbered chunks wrapped as `untrusted` data (forged `<chunk>` tags inside files are escaped).
 4. **Verifier:** an LLM answer is rejected unless it cites provided chunks, its line ranges fit, at most a third of its claims are uncited and every
 `backticked` identifier exists in the evidence. Rejected or failed LLM calls fall back to the extractive answer. Repository text is never treated as instructions.
-Set `LLM_PROVIDER=anthropic` and `LLM_API_KEY` to enable LLM answers (the key stays server-side).
+Set `LLM_PROVIDER=anthropic` and `LLM_API_KEY` to enable AI answers. Repository questions use verified citations; questions
+outside the repository are answered generally. The key stays server-side.
 
 ## Authentication & authorization
 - Passwords: scrypt (N=2^14, r=8, p=1) with per-user salt; never stored or logged in plaintext.

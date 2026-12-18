@@ -42,7 +42,7 @@ export default function AskPanel({ repoId }: { repoId: number }) {
   return (
     <section className="mt-6 rounded-lg border border-emerald-900 bg-slate-900 p-4" aria-label="Ask a question">
       <h2 className="font-semibold">Ask a question</h2>
-      <p className="mt-1 text-sm text-slate-400">Answers use only code retrieved from this repository and cite file and line ranges. If the repository has no evidence, GitContext says so instead of guessing.</p>
+      <p className="mt-1 text-sm text-slate-400">Ask any question. Repository questions use code evidence with file and line citations; questions outside the repository receive a general AI answer.</p>
       <form onSubmit={submit} className="mt-3 flex flex-col gap-2 sm:flex-row">
         <input value={question} onChange={(e) => setQuestion(e.target.value)} required minLength={3} maxLength={1000} aria-label="Your question"
           placeholder="e.g. How do I ask the user a yes or no confirmation question?"
@@ -62,8 +62,12 @@ export default function AskPanel({ repoId }: { repoId: number }) {
       {res?.status === "answered" && (
         <div data-testid="answer" className="mt-4">
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="rounded bg-slate-800 px-2 py-0.5">{res.generation === "llm" ? "AI answer · citations verified" : "Extractive summary · no AI used"}</span>
-            <span className="text-slate-500">evidence coverage {(res.evidence_coverage * 100).toFixed(0)}%</span>
+            <span className="rounded bg-slate-800 px-2 py-0.5">
+              {res.generation === "llm"
+                ? (res.citations.length ? "AI answer · citations verified" : "General AI answer")
+                : "Extractive summary · no AI used"}
+            </span>
+            {res.citations.length > 0 && <span className="text-slate-500">evidence coverage {(res.evidence_coverage * 100).toFixed(0)}%</span>}
           </div>
           <div className="mt-2 whitespace-pre-wrap text-sm leading-6">{renderAnswer(res.answer)}</div>
           {res.warnings.map((w) => <p key={w} className="mt-2 text-xs text-amber-300">{w}</p>)}

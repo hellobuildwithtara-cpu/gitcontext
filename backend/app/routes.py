@@ -165,7 +165,7 @@ def _asked_today(session: Session, ws: Workspace) -> int:
 @router.post("/{repo_id}/ask", dependencies=[Depends(limited("rate_ask_per_min"))])
 def ask(body: AskRequest, repo: Repository = Depends(owned_repo), ws: Workspace = Depends(get_workspace),
         session: Session = Depends(get_session), embedder=Depends(get_embedder), generator=Depends(get_generator)):
-    """Answer a question using only retrieved evidence, with verified citations; refuses when evidence is missing."""
+    """Use repository evidence and citations when available, otherwise answer generally with the configured AI provider."""
     if repo.status != "ready":
         raise IngestError("repo_not_ready", "Wait until this repository finishes indexing.", 409)
     limit = limits_for(ws.plan).daily_questions

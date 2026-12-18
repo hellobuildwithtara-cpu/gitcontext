@@ -43,6 +43,18 @@ export default function Dashboard() {
     catch (err) { setLoadErr(err instanceof ApiError ? err.message : "Action failed."); }
   }
 
+  // Several requests can fail together (for example, loading repositories and usage).
+  // Keep one banner per distinct message and retain a retry action if any source has one.
+  const errors = [
+    formErr && { message: formErr },
+    loadErr && { message: loadErr, retry: refresh },
+    startErr && { message: startErr, retry: () => window.location.reload() },
+  ].filter((error): error is { message: string; retry?: () => void } => Boolean(error));
+  const uniqueErrors = [...new Map(errors.map((error) => [
+    error.message,
+    { ...error, retry: error.retry ?? errors.find((candidate) => candidate?.message === error.message && candidate.retry)?.retry },
+  ])).values()];
+
   return (
     <Shell>
       <div className="flex flex-wrap items-end justify-between gap-1">
@@ -54,10 +66,11 @@ export default function Dashboard() {
           className="flex-1 rounded-md border border-slate-700 bg-slate-900 px-3 py-2 text-sm outline-none focus:border-emerald-500" />
         <button disabled={busy || !url.trim()} className="rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium disabled:opacity-50">{busy ? "Connecting…" : "Connect repository"}</button>
       </form>
-      {formErr && <div className="mt-3"><ErrorBanner>{formErr}</ErrorBanner></div>}
-      {loadErr && <div className="mt-3"><ErrorBanner>{loadErr} <button className="underline" onClick={refresh}>Retry</button></ErrorBanner></div>}
-
-      {startErr && <div className="mt-3"><ErrorBanner>{startErr} <button className="underline" onClick={() => window.location.reload()}>Retry</button></ErrorBanner></div>}
+      {uniqueErrors.map(({ message, retry }) => (
+        <div className="mt-3" key={message}>
+          <ErrorBanner>{message}{retry && <> <button type="button" className="underline" onClick={retry}>Retry</button></>}</ErrorBanner>
+        </div>
+      ))}
       {repos === null && !loadErr && !startErr && <p className="mt-8 text-sm text-slate-500">Loading repositories…</p>}
       {repos?.length === 0 && (
         <div className="mt-8 rounded-lg border border-dashed border-slate-700 p-10 text-center">

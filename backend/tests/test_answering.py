@@ -104,6 +104,22 @@ def test_unanswerable_question_is_refused_without_citations(repo):
     assert "couldn't find enough evidence" in r["answer"] and r["closest"]
 
 
+def test_unanswerable_question_uses_general_llm_fallback(repo):
+    c, rid = repo
+    seen = {}
+
+    def handler(req):
+        seen["body"] = json.loads(req.content)
+        return reply("Kubernetes is a container orchestration platform.")(req)
+
+    llm(handler)
+    r = ask(c, rid, "How are Stripe payments processed with Kubernetes?")
+    assert r["status"] == "answered" and r["generation"] == "llm"
+    assert r["citations"] == [] and r["answer"] == "Kubernetes is a container orchestration platform."
+    assert "general questions clearly and accurately" in seen["body"]["system"]
+    assert seen["body"]["messages"][0]["content"] == "How are Stripe payments processed with Kubernetes?"
+
+
 def test_llm_good_answer_accepted_and_request_is_safe(repo):
     c, rid = repo
     seen = {}
@@ -176,3 +192,21 @@ def test_ask_validation_and_unready_repo(repo):
     c, rid = repo
     assert c.post(f"/repositories/{rid}/ask", json={"question": "hi"}).status_code == 422
     assert c.post(f"/repositories/{rid}/ask", json={"question": "x" * 1001}).status_code == 422
+
+
+# ---------------------------------------------------------------- whole-repo questions must be answered, not refused
+@pytest.mark.parametrize("q", ["explain the repo", "code", "what does this project do", "give me an overview of the repository"])
+def test_overview_questions_are_answered_with_citations(repo, q):
+    c, rid = repo
+    r = ask(c, rid, q)
+    assert r["status"] == "answered" and r["citations"] and r["missing_terms"] == []
+    assert "[1]" in r["answer"]
+    top = r["citations"][0]
+    assert top["snippet"].split("\n")[0] == FILES.get(top["file_path"], "").split("\n")[top["start_line"] - 1]  # real source lines
+
+
+def test_request_words_are_not_reported_as_missing_evidence(repo):
+    c, rid = repo
+    r = ask(c, rid, "explain how Stripe payments are processed with Kubernetes")
+    assert r["status"] == "insufficient_evidence" and "explain" not in r["missing_terms"]
+    assert {"stripe", "kubernet"} & set(r["missing_terms"])

@@ -30,7 +30,10 @@ QSTOP = {"how", "what", "where", "which", "when", "why", "who", "does", "do", "d
          "could", "should", "would", "i", "me", "my", "we", "you", "your", "it", "its", "this", "that", "there", "these",
          "those", "by", "on", "at", "as", "be", "been", "if", "then", "than", "so", "into", "out", "up", "about", "use",
          "used", "using", "get", "gets", "work", "works", "find", "code", "defined", "implemented", "happens", "happen",
-         "with", "after", "all", "any", "an", "has", "have", "some", "like", "per", "via"}
+         "with", "after", "all", "any", "an", "has", "have", "some", "like", "per", "via",
+         # request words that describe the ASK, not the topic: they never appear in code and must not count as missing evidence
+         "explain", "describe", "tell", "show", "give", "summarize", "summarise", "summary", "overview", "repo", "repos",
+         "repository", "project", "codebase", "whole", "entire", "everything", "please", "many", "much", "need", "want"}
 DOC_WORDS = {"doc", "docs", "documentation", "readme", "changelog", "tutorial", "guide", "example", "examples"}
 _TOKEN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _TEST_PATH = re.compile(r"(^|/)(tests?|__tests__|spec)(/|$)|(^|/)test_[^/]*$|_test\.[a-z]+$|\.(test|spec)\.[a-z]+$")
@@ -163,6 +166,55 @@ QSTOP_ALL = QSTOP | {_stem(w) for w in QSTOP}  # tokenize() stems, so compare ag
 
 def query_terms(query: str) -> list[str]:
     return [t for t in tokenize(query) if t not in QSTOP_ALL]
+
+
+OVERVIEW_WORDS = {_stem(w) for w in ("architecture", "structure", "layout", "purpose", "main", "entry", "component", "components",
+                                      "module", "modules", "intro", "introduction", "basics", "features", "feature", "does", "idea")}
+_MANIFESTS = {"package.json", "pyproject.toml", "pubspec.yaml", "setup.py", "setup.cfg", "cargo.toml", "go.mod", "pom.xml",
+              "build.gradle", "composer.json", "gemfile", "requirements.txt", "docker-compose.yml", "dockerfile"}
+_ENTRY = ("main.", "app.", "index.", "__main__", "server.", "cli.", "__init__.")
+
+
+def is_overview(query: str) -> bool:
+    """True for whole-repository questions ("explain the repo", "what is this project", "code") that name no specific topic.
+
+    Such questions can't be matched lexically (their words describe the request, not the code), so they are answered
+    from the repository's own overview material (README, manifests, entry points) instead of being refused."""
+    terms = query_terms(query)
+    return all(t in OVERVIEW_WORDS for t in terms)
+
+
+def overview_hits(session: Session, repo_id: int, embedder: Embedder, k: int = 6) -> list[dict] | None:
+    """Representative chunks for a whole-repo question: README first, then manifests, entry points, then other source."""
+    c = get_corpus(session, repo_id, embedder)
+    if c is None:
+        return None
+
+    pos = {id(r): i for i, r in enumerate(c.recs)}
+
+    def tier(r: Rec) -> int:
+        base = r.file_path.rsplit("/", 1)[-1].lower()
+        if base.startswith("readme"):
+            return 0
+        if base in _MANIFESTS:
+            return 1
+        if base.startswith(_ENTRY):
+            return 2
+        return 5 if c.is_test[pos[id(r)]] else (4 if is_doc(r.file_path, r.language) else 3)
+
+    ranked = sorted(c.recs, key=lambda r: (tier(r), r.file_path.count("/"), r.file_path, r.start_line))
+    picked: list[Rec] = []
+    per_file: Counter = Counter()
+    for r in ranked:
+        cap = 2 if tier(r) == 0 else 1  # a README may contribute two sections, every other file one chunk
+        if per_file[r.file_path] < cap and len(r.content.strip()) > 0:
+            picked.append(r)
+            per_file[r.file_path] += 1
+        if len(picked) >= k:
+            break
+    return [{"chunk_id": r.id, "file_path": r.file_path, "symbol": r.symbol, "kind": r.kind, "language": r.language,
+             "start_line": r.start_line, "end_line": r.end_line, "content": r.content, "score": 1.0,
+             "signals": {"vector_rank": None, "bm25_rank": None, "identifier": None, "rerank_adjustment": None}} for r in picked]
 
 
 def ident_scores(query: str, c: Corpus) -> dict[int, float]:

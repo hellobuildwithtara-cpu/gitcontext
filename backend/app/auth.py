@@ -15,7 +15,7 @@ from .models import AuthSession, Repository, User, Workspace, utcnow
 from .security import DUMMY_HASH, hash_password, login_limiter, new_token, rate_limiter, token_hash, verify_password
 
 COOKIE = "gc_session"
-GUEST_PASSWORD_HASH = "!guest"  # not a valid scrypt string: verify_password() always fails, so guests can never be logged into
+GUEST_PASSWORD_HASH = "!guest"  # noqa: S105 - intentionally invalid; guests can never log in
 router = APIRouter(prefix="/auth", tags=["auth"])
 _EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$")
 

@@ -19,3 +19,5 @@ tsconfig.tsbuildinfo
 next-env.d.ts
 benchmark_report.json
 answer_report.json
+
+*.db-journal
